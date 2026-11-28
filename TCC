@@ -5,226 +5,191 @@ struct Pt {
     double x, y;
 };
 
-struct Poly {
+struct Shred {
+    vector<pair<long long, long long>> iv;
     vector<Pt> v;
-    double area() const {
-        double a = 0.0;
-        int m = (int)v.size();
-        for (int i = 0; i < m; ++i) {
-            int j = (i + 1) % m;
-            a += v[i].x * v[j].y - v[j].x * v[i].y;
-        }
-        return fabs(a) * 0.5;
-    }
+    long long area2;
+    double area;
+    long long lx, rx, by, ty;
 };
 
-double cross(Pt a, Pt b, Pt c) {
+static inline double cross2(Pt a, Pt b, Pt c) {
     return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 }
 
-bool onSegment(Pt a, Pt b, Pt p) {
-    const double eps = 1e-9;
-    if (fabs(cross(a, b, p)) > eps) return false;
+static inline bool onSeg(Pt a, Pt b, Pt p, double eps = 1e-9) {
+    if (fabs(cross2(a, b, p)) > eps) return false;
     return min(a.x, b.x) - eps <= p.x && p.x <= max(a.x, b.x) + eps &&
            min(a.y, b.y) - eps <= p.y && p.y <= max(a.y, b.y) + eps;
 }
 
-int pointInPoly(Pt p, const vector<Pt> &poly) {
+static int ptInPoly(Pt p, const vector<Pt> &poly) {
     const double eps = 1e-9;
     int m = (int)poly.size();
     for (int i = 0; i < m; ++i) {
-        if (onSegment(poly[i], poly[(i + 1) % m], p)) {
-            return 0;
-        }
+        if (onSeg(poly[i], poly[(i + 1) % m], p, eps)) return 0;
     }
     bool inside = false;
     for (int i = 0, j = m - 1; i < m; j = i++) {
         Pt a = poly[j], b = poly[i];
-        bool cond = ((a.y > p.y + eps) != (b.y > p.y + eps));
-        if (cond) {
+        if ((a.y > p.y + eps) != (b.y > p.y + eps)) {
             double xInt = a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y);
-            if (p.x < xInt - eps) {
-                inside = !inside;
-            }
+            if (p.x < xInt - eps) inside = !inside;
         }
     }
     return inside ? 1 : -1;
 }
 
-bool segmentsIntersectProper(Pt a, Pt b, Pt c, Pt d) {
+static inline bool segIntersect(Pt a, Pt b, Pt c, Pt d) {
     const double eps = 1e-9;
     if (max(a.x, b.x) + eps < min(c.x, d.x) || max(c.x, d.x) + eps < min(a.x, b.x) ||
         max(a.y, b.y) + eps < min(c.y, d.y) || max(c.y, d.y) + eps < min(a.y, b.y)) {
         return false;
     }
-    double c1 = cross(a, b, c);
-    double c2 = cross(a, b, d);
-    double c3 = cross(c, d, a);
-    double c4 = cross(c, d, b);
-    if (((c1 > eps && c2 < -eps) || (c1 < -eps && c2 > eps)) &&
-        ((c3 > eps && c4 < -eps) || (c3 < -eps && c4 > eps))) {
-        return true;
-    }
-    return false;
+    double c1 = cross2(a, b, c);
+    double c2 = cross2(a, b, d);
+    double c3 = cross2(c, d, a);
+    double c4 = cross2(c, d, b);
+    return ((c1 > eps && c2 < -eps) || (c1 < -eps && c2 > eps)) &&
+           ((c3 > eps && c4 < -eps) || (c3 < -eps && c4 > eps));
 }
 
-bool polysOverlapInterior(const Poly &p1, const Poly &p2) {
-    double minX1 = 1e18, maxX1 = -1e18, minY1 = 1e18, maxY1 = -1e18;
-    for (const auto &pt : p1.v) {
-        minX1 = min(minX1, pt.x); maxX1 = max(maxX1, pt.x);
-        minY1 = min(minY1, pt.y); maxY1 = max(maxY1, pt.y);
-    }
-    double minX2 = 1e18, maxX2 = -1e18, minY2 = 1e18, maxY2 = -1e18;
-    for (const auto &pt : p2.v) {
-        minX2 = min(minX2, pt.x); maxX2 = max(maxX2, pt.x);
-        minY2 = min(minY2, pt.y); maxY2 = max(maxY2, pt.y);
-    }
+static bool polysOverlap(const vector<Pt> &a, const vector<Pt> &b,
+                         double minXa, double maxXa, double minYa, double maxYa,
+                         double minXb, double maxXb, double minYb, double maxYb) {
     const double eps = 1e-7;
-    if (maxX1 <= minX2 + eps || maxX2 <= minX1 + eps ||
-        maxY1 <= minY2 + eps || maxY2 <= minY1 + eps) {
+    if (maxXa <= minXb + eps || maxXb <= minXa + eps ||
+        maxYa <= minYb + eps || maxYb <= minYa + eps) {
         return false;
     }
-
-    int n1 = (int)p1.v.size();
-    int n2 = (int)p2.v.size();
-    for (int i = 0; i < n1; ++i) {
-        if (pointInPoly(p1.v[i], p2.v) == 1) return true;
+    int na = (int)a.size(), nb = (int)b.size();
+    for (int i = 0; i < na; ++i) {
+        if (ptInPoly(a[i], b) == 1) return true;
     }
-    for (int i = 0; i < n2; ++i) {
-        if (pointInPoly(p2.v[i], p1.v) == 1) return true;
+    for (int i = 0; i < nb; ++i) {
+        if (ptInPoly(b[i], a) == 1) return true;
     }
-    for (int i = 0; i < n1; ++i) {
-        Pt a = p1.v[i], b = p1.v[(i + 1) % n1];
-        for (int j = 0; j < n2; ++j) {
-            Pt c = p2.v[j], d = p2.v[(j + 1) % n2];
-            if (segmentsIntersectProper(a, b, c, d)) return true;
+    for (int i = 0; i < na; ++i) {
+        Pt p1 = a[i], p2 = a[(i + 1) % na];
+        for (int j = 0; j < nb; ++j) {
+            if (segIntersect(p1, p2, b[j], b[(j + 1) % nb])) return true;
         }
     }
-
-    Pt mid1{(minX1 + maxX1) * 0.5, (minY1 + maxY1) * 0.5};
-    Pt mid2{(minX2 + maxX2) * 0.5, (minY2 + maxY2) * 0.5};
-    if (pointInPoly(mid1, p2.v) == 1 || pointInPoly(mid2, p1.v) == 1) return true;
-
+    Pt ca{(minXa + maxXa) * 0.5, (minYa + maxYa) * 0.5};
+    Pt cb{(minXb + maxXb) * 0.5, (minYb + maxYb) * 0.5};
+    if (ptInPoly(ca, b) == 1 || ptInPoly(cb, a) == 1) return true;
     return false;
 }
 
-Poly translatePoly(const Poly &p, double dx, double dy) {
-    Poly res;
-    res.v.reserve(p.v.size());
-    for (const auto &pt : p.v) {
-        res.v.push_back({pt.x + dx, pt.y + dy});
-    }
-    return res;
-}
-
-Poly rotatePoly(const Poly &p, double ux, double uy, double vx, double vy) {
-    Poly res;
-    res.v.reserve(p.v.size());
-    for (const auto &pt : p.v) {
-        res.v.push_back({pt.x * ux + pt.y * uy, pt.x * vx + pt.y * vy});
-    }
-    return res;
-}
-
-bool canFormAxisRect(const vector<Poly> &sub, int W, int H) {
+static bool canFormAxisRect(const vector<const Shred *> &sub, int W, int H) {
     int m = (int)sub.size();
-    vector<int> minX(m), maxX(m), minY(m), maxY(m);
+    vector<int> bw(m), bh(m);
     for (int i = 0; i < m; ++i) {
-        double lx = 1e18, rx = -1e18, by = 1e18, ty = -1e18;
-        for (const auto &pt : sub[i].v) {
-            lx = min(lx, pt.x); rx = max(rx, pt.x);
-            by = min(by, pt.y); ty = max(ty, pt.y);
-        }
-        minX[i] = (int)llround(lx);
-        maxX[i] = (int)llround(rx);
-        minY[i] = (int)llround(by);
-        maxY[i] = (int)llround(ty);
-        if (maxX[i] - minX[i] > W || maxY[i] - minY[i] > H) return false;
+        bw[i] = (int)(sub[i]->rx - sub[i]->lx);
+        bh[i] = (int)(sub[i]->ty - sub[i]->by);
+        if (bw[i] > W || bh[i] > H) return false;
     }
 
-    vector<vector<int>> grid(W, vector<int>(H, 0));
-    vector<Poly> placed;
-    placed.reserve(m);
+    vector<int> grid(W * H, 0);
+    vector<vector<Pt>> placedPts(m);
+    vector<array<double, 4>> placedBox(m);
 
-    function<bool(int)> dfs = [&](int idx) -> bool {
+    auto dfs = [&](auto &self, int idx) -> bool {
         if (idx == m) {
-            for (int x = 0; x < W; ++x) {
-                for (int y = 0; y < H; ++y) {
-                    if (grid[x][y] == 0) return false;
-                }
+            for (int cell : grid) {
+                if (cell == 0) return false;
             }
             return true;
         }
 
-        int loDx = -minX[idx];
-        int hiDx = W - maxX[idx];
-        int loDy = -minY[idx];
-        int hiDy = H - maxY[idx];
+        const Shred *sh = sub[idx];
+        int loDx = (int)(-sh->lx);
+        int hiDx = W - (int)sh->rx;
+        int loDy = (int)(-sh->by);
+        int hiDy = H - (int)sh->ty;
 
         for (int dx = loDx; dx <= hiDx; ++dx) {
             for (int dy = loDy; dy <= hiDy; ++dy) {
-                Poly tp = translatePoly(sub[idx], (double)dx, (double)dy);
+                double minXa = (double)(sh->lx + dx);
+                double maxXa = (double)(sh->rx + dx);
+                double minYa = (double)(sh->by + dy);
+                double maxYa = (double)(sh->ty + dy);
+
+                vector<Pt> tp(sh->v.size());
+                for (size_t k = 0; k < sh->v.size(); ++k) {
+                    tp[k] = {sh->v[k].x + dx, sh->v[k].y + dy};
+                }
+
                 bool ok = true;
-                for (const auto &op : placed) {
-                    if (polysOverlapInterior(tp, op)) {
+                for (int p = 0; p < idx; ++p) {
+                    if (polysOverlap(tp, placedPts[p],
+                                     minXa, maxXa, minYa, maxYa,
+                                     placedBox[p][0], placedBox[p][1],
+                                     placedBox[p][2], placedBox[p][3])) {
                         ok = false;
                         break;
                     }
                 }
                 if (!ok) continue;
 
-                int x0 = minX[idx] + dx;
-                int x1 = maxX[idx] + dx;
-                int y0 = minY[idx] + dy;
-                int y1 = maxY[idx] + dy;
+                int x0 = max(0, (int)minXa);
+                int x1 = min(W, (int)maxXa);
+                int y0 = max(0, (int)minYa);
+                int y1 = min(H, (int)maxYa);
 
-                vector<pair<int, int>> marked;
+                vector<int> marked;
+                marked.reserve((x1 - x0) * (y1 - y0));
                 for (int x = x0; x < x1; ++x) {
                     for (int y = y0; y < y1; ++y) {
-                        Pt center{x + 0.5, y + 0.5};
-                        if (pointInPoly(center, tp.v) == 1) {
-                            if (grid[x][y] == 1) {
+                        if (ptInPoly({x + 0.5, y + 0.5}, tp) == 1) {
+                            int id = x * H + y;
+                            if (grid[id]) {
                                 ok = false;
                                 break;
                             }
-                            marked.push_back({x, y});
+                            marked.push_back(id);
                         }
                     }
                     if (!ok) break;
                 }
                 if (!ok) continue;
 
-                for (const auto &cell : marked) grid[cell.first][cell.second] = 1;
-                placed.push_back(tp);
+                for (int id : marked) grid[id] = 1;
+                placedPts[idx] = move(tp);
+                placedBox[idx] = {minXa, maxXa, minYa, maxYa};
 
-                if (dfs(idx + 1)) return true;
+                if (self(self, idx + 1)) return true;
 
-                placed.pop_back();
-                for (const auto &cell : marked) grid[cell.first][cell.second] = 0;
+                placedPts[idx].clear();
+                for (int id : marked) grid[id] = 0;
             }
         }
         return false;
     };
 
-    return dfs(0);
+    return dfs(dfs, 0);
 }
 
-bool canFormRotatedRect(const vector<Poly> &origSub, double targetArea, double ux, double uy) {
+static bool canFormRotatedRect(const vector<const Shred *> &sub, double targetArea, double ux, double uy) {
     double vx = -uy, vy = ux;
-    int m = (int)origSub.size();
-    vector<Poly> rotSub(m);
-    vector<double> minU(m), maxU(m), minV(m), maxV(m);
+    int m = (int)sub.size();
+
+    vector<vector<Pt>> basePts(m);
+    vector<array<double, 4>> baseBox(m);
     double maxW = 0.0, maxH = 0.0;
 
     for (int i = 0; i < m; ++i) {
-        rotSub[i] = rotatePoly(origSub[i], ux, uy, vx, vy);
         double lu = 1e18, ru = -1e18, bv = 1e18, tv = -1e18;
-        for (const auto &pt : rotSub[i].v) {
-            lu = min(lu, pt.x); ru = max(ru, pt.x);
-            bv = min(bv, pt.y); tv = max(tv, pt.y);
+        basePts[i].resize(sub[i]->v.size());
+        for (size_t k = 0; k < sub[i]->v.size(); ++k) {
+            Pt p = sub[i]->v[k];
+            double u = p.x * ux + p.y * uy;
+            double v = p.x * vx + p.y * vy;
+            basePts[i][k] = {u, v};
+            lu = min(lu, u); ru = max(ru, u);
+            bv = min(bv, v); tv = max(tv, v);
         }
-        minU[i] = lu; maxU[i] = ru;
-        minV[i] = bv; maxV[i] = tv;
+        baseBox[i] = {lu, ru, bv, tv};
         maxW = max(maxW, ru - lu);
         maxH = max(maxH, tv - bv);
     }
@@ -232,14 +197,15 @@ bool canFormRotatedRect(const vector<Poly> &origSub, double targetArea, double u
     if (maxW <= 1e-9 || maxH <= 1e-9) return false;
     double lowW = maxW;
     double highW = targetArea / maxH;
-    if (lowW > highW + 1e-7) return false;
+    if (lowW > highW + 1e-6) return false;
 
     vector<double> candW;
+    candW.reserve(m + 17);
     for (int i = 0; i < m; ++i) {
-        double w = maxU[i] - minU[i];
-        if (w >= lowW - 1e-7 && w <= highW + 1e-7) candW.push_back(w);
+        double w = baseBox[i][1] - baseBox[i][0];
+        if (w >= lowW - 1e-6 && w <= highW + 1e-6) candW.push_back(w);
     }
-    int steps = 20;
+    const int steps = 16;
     for (int s = 0; s <= steps; ++s) {
         candW.push_back(lowW + (highW - lowW) * s / (double)steps);
     }
@@ -247,116 +213,149 @@ bool canFormRotatedRect(const vector<Poly> &origSub, double targetArea, double u
     for (double W : candW) {
         if (W <= 1e-9) continue;
         double H = targetArea / W;
-        if (H < maxH - 1e-7) continue;
+        if (H < maxH - 1e-6) continue;
 
-        vector<Poly> placed;
-        placed.reserve(m);
+        vector<vector<Pt>> placedPts(m);
+        vector<array<double, 4>> placedBox(m);
         const double eps = 1e-6;
 
-        function<bool(int)> dfs = [&](int idx) -> bool {
+        auto dfs = [&](auto &self, int idx) -> bool {
             if (idx == m) {
                 double uMin = 1e18, uMax = -1e18, vMin = 1e18, vMax = -1e18;
-                for (const auto &p : placed) {
-                    for (const auto &pt : p.v) {
-                        uMin = min(uMin, pt.x); uMax = max(uMax, pt.x);
-                        vMin = min(vMin, pt.y); vMax = max(vMax, pt.y);
-                    }
+                for (int i = 0; i < m; ++i) {
+                    uMin = min(uMin, placedBox[i][0]);
+                    uMax = max(uMax, placedBox[i][1]);
+                    vMin = min(vMin, placedBox[i][2]);
+                    vMax = max(vMax, placedBox[i][3]);
                 }
-                double boxArea = (uMax - uMin) * (vMax - vMin);
-                return fabs(boxArea - targetArea) < 1e-4;
+                return fabs((uMax - uMin) * (vMax - vMin) - targetArea) < 1e-3;
             }
 
-            double w = maxU[idx] - minU[idx];
-            double h = maxV[idx] - minV[idx];
+            double w = baseBox[idx][1] - baseBox[idx][0];
+            double h = baseBox[idx][3] - baseBox[idx][2];
             double availU = max(0.0, W - w);
             double availV = max(0.0, H - h);
 
             vector<double> uShifts = {0.0, availU};
             if (availU > eps) {
-                for (int k = 1; k < 5; ++k) uShifts.push_back(availU * k / 5.0);
+                uShifts.push_back(availU * 0.25);
+                uShifts.push_back(availU * 0.5);
+                uShifts.push_back(availU * 0.75);
             }
             vector<double> vShifts = {0.0, availV};
             if (availV > eps) {
-                for (int k = 1; k < 5; ++k) vShifts.push_back(availV * k / 5.0);
+                vShifts.push_back(availV * 0.25);
+                vShifts.push_back(availV * 0.5);
+                vShifts.push_back(availV * 0.75);
             }
 
             for (double su : uShifts) {
                 for (double sv : vShifts) {
-                    double du = su - minU[idx];
-                    double dv = sv - minV[idx];
-                    Poly tp = translatePoly(rotSub[idx], du, dv);
+                    double du = su - baseBox[idx][0];
+                    double dv = sv - baseBox[idx][2];
+                    double minXa = baseBox[idx][0] + du;
+                    double maxXa = baseBox[idx][1] + du;
+                    double minYa = baseBox[idx][2] + dv;
+                    double maxYa = baseBox[idx][3] + dv;
+
+                    vector<Pt> tp(basePts[idx].size());
+                    for (size_t k = 0; k < basePts[idx].size(); ++k) {
+                        tp[k] = {basePts[idx][k].x + du, basePts[idx][k].y + dv};
+                    }
+
                     bool ok = true;
-                    for (const auto &op : placed) {
-                        if (polysOverlapInterior(tp, op)) {
+                    for (int p = 0; p < idx; ++p) {
+                        if (polysOverlap(tp, placedPts[p],
+                                         minXa, maxXa, minYa, maxYa,
+                                         placedBox[p][0], placedBox[p][1],
+                                         placedBox[p][2], placedBox[p][3])) {
                             ok = false;
                             break;
                         }
                     }
                     if (!ok) continue;
-                    placed.push_back(tp);
-                    if (dfs(idx + 1)) return true;
-                    placed.pop_back();
+
+                    placedPts[idx] = move(tp);
+                    placedBox[idx] = {minXa, maxXa, minYa, maxYa};
+                    if (self(self, idx + 1)) return true;
+                    placedPts[idx].clear();
                 }
             }
             return false;
         };
 
-        if (dfs(0)) return true;
+        if (dfs(dfs, 0)) return true;
     }
     return false;
 }
 
 int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+
     int n;
     if (!(cin >> n)) return 0;
 
-    vector<Poly> shreds(n);
-    vector<double> areas(n);
+    vector<Shred> shreds(n);
     for (int i = 0; i < n; ++i) {
         int k;
         cin >> k;
+        shreds[i].iv.resize(k);
         shreds[i].v.resize(k);
+        long long lx = LLONG_MAX, rx = LLONG_MIN, by = LLONG_MAX, ty = LLONG_MIN;
         for (int j = 0; j < k; ++j) {
             long long x, y;
             cin >> x >> y;
+            shreds[i].iv[j] = {x, y};
             shreds[i].v[j] = {(double)x, (double)y};
+            lx = min(lx, x); rx = max(rx, x);
+            by = min(by, y); ty = max(ty, y);
         }
-        areas[i] = shreds[i].area();
+        shreds[i].lx = lx; shreds[i].rx = rx;
+        shreds[i].by = by; shreds[i].ty = ty;
+
+        long long a2 = 0;
+        for (int j = 0; j < k; ++j) {
+            int nj = (j + 1) % k;
+            a2 += shreds[i].iv[j].first * shreds[i].iv[nj].second -
+                  shreds[i].iv[nj].first * shreds[i].iv[j].second;
+        }
+        shreds[i].area2 = llabs(a2);
+        shreds[i].area = (double)shreds[i].area2 * 0.5;
     }
 
-    struct SubsetItem {
+    struct Cand {
         int mask;
-        long long areaInt;
-        double areaReal;
+        long long area;
     };
+    vector<Cand> cands;
+    cands.reserve((1 << n) - 1);
 
-    vector<SubsetItem> items;
     for (int mask = 1; mask < (1 << n); ++mask) {
-        double sumA = 0.0;
+        long long sumA2 = 0;
         for (int i = 0; i < n; ++i) {
-            if ((mask >> i) & 1) sumA += areas[i];
+            if ((mask >> i) & 1) sumA2 += shreds[i].area2;
         }
-        long long rounded = llround(sumA);
-        if (rounded > 0 && fabs(sumA - (double)rounded) < 1e-6) {
-            items.push_back({mask, rounded, sumA});
+        if (sumA2 > 0 && (sumA2 % 2 == 0)) {
+            cands.push_back({mask, sumA2 / 2});
         }
     }
 
-    sort(items.begin(), items.end(), [](const SubsetItem &a, const SubsetItem &b) {
-        return a.areaInt > b.areaInt;
+    sort(cands.begin(), cands.end(), [](const Cand &a, const Cand &b) {
+        return a.area > b.area;
     });
 
     long long bestAns = 0;
 
-    for (const auto &it : items) {
-        if (it.areaInt <= bestAns) break;
+    for (const auto &cand : cands) {
+        if (cand.area <= bestAns) break;
 
-        vector<Poly> sub;
+        vector<const Shred *> sub;
         for (int i = 0; i < n; ++i) {
-            if ((it.mask >> i) & 1) sub.push_back(shreds[i]);
+            if ((cand.mask >> i) & 1) sub.push_back(&shreds[i]);
         }
 
-        long long A = it.areaInt;
+        long long A = cand.area;
         bool found = false;
 
         for (long long d = 1; d * d <= A; ++d) {
@@ -378,12 +377,12 @@ int main() {
             vector<pair<double, double>> dirs;
             dirs.push_back({1.0, 0.0});
             dirs.push_back({0.0, 1.0});
-            for (const auto &p : sub) {
-                int m = (int)p.v.size();
+            for (const Shred *sh : sub) {
+                int m = (int)sh->v.size();
                 for (int i = 0; i < m; ++i) {
                     int j = (i + 1) % m;
-                    double dx = p.v[j].x - p.v[i].x;
-                    double dy = p.v[j].y - p.v[i].y;
+                    double dx = sh->v[j].x - sh->v[i].x;
+                    double dy = sh->v[j].y - sh->v[i].y;
                     double len = hypot(dx, dy);
                     if (len > 1e-9) {
                         dirs.push_back({dx / len, dy / len});
@@ -392,7 +391,7 @@ int main() {
                 }
             }
             for (const auto &dir : dirs) {
-                if (canFormRotatedRect(sub, it.areaReal, dir.first, dir.second)) {
+                if (canFormRotatedRect(sub, (double)A, dir.first, dir.second)) {
                     found = true;
                     break;
                 }
@@ -400,10 +399,11 @@ int main() {
         }
 
         if (found) {
-            bestAns = it.areaInt;
+            bestAns = A;
         }
     }
 
     cout << bestAns << "\n";
     return 0;
 }
+
