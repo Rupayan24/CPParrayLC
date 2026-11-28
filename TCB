@@ -1,0 +1,170 @@
+#include <bits/stdc++.h>
+using namespace std;
+
+int n, m;
+vector<long long> c;
+vector<vector<pair<int, int>>> adj;
+vector<int> tin, low, comp;
+vector<bool> is_bridge;
+int timer_dfs = 0;
+
+void dfs_bridge(int u, int pe) {
+    tin[u] = low[u] = ++timer_dfs;
+    for (size_t i = 0; i < adj[u].size(); ++i) {
+        int v = adj[u][i].first;
+        int id = adj[u][i].second;
+        if (id == pe) continue;
+        if (tin[v]) {
+            low[u] = min(low[u], tin[v]);
+        } else {
+            dfs_bridge(v, id);
+            low[u] = min(low[u], low[v]);
+            if (low[v] > tin[u]) {
+                is_bridge[id] = true;
+            }
+        }
+    }
+}
+
+void dfs_comp(int u, int cid) {
+    comp[u] = cid;
+    for (size_t i = 0; i < adj[u].size(); ++i) {
+        int v = adj[u][i].first;
+        int id = adj[u][i].second;
+        if (!is_bridge[id] && comp[v] == -1) {
+            dfs_comp(v, cid);
+        }
+    }
+}
+
+bool cmp_node_cost(int a, int b) {
+    return c[a] < c[b];
+}
+
+int main() {
+    if (!(cin >> n >> m)) return 0;
+
+    c.assign(n + 1, 0);
+    for (int i = 1; i <= n; ++i) {
+        cin >> c[i];
+    }
+
+    adj.assign(n + 1, vector<pair<int, int>>());
+    vector<pair<int, int>> edges(m);
+    for (int i = 0; i < m; ++i) {
+        int u, v;
+        cin >> u >> v;
+        edges[i] = make_pair(u, v);
+        adj[u].push_back(make_pair(v, i));
+        adj[v].push_back(make_pair(u, i));
+    }
+
+    tin.assign(n + 1, 0);
+    low.assign(n + 1, 0);
+    is_bridge.assign(m, false);
+
+    for (int i = 1; i <= n; ++i) {
+        if (!tin[i]) {
+            dfs_bridge(i, -1);
+        }
+    }
+
+    comp.assign(n + 1, -1);
+    int num_comp = 0;
+    for (int i = 1; i <= n; ++i) {
+        if (comp[i] == -1) {
+            dfs_comp(i, num_comp++);
+        }
+    }
+
+    if (num_comp <= 1) {
+        cout << 0 << "\n";
+        return 0;
+    }
+
+    vector<int> best_node(num_comp, -1);
+    for (int i = 1; i <= n; ++i) {
+        int cid = comp[i];
+        if (best_node[cid] == -1 || c[i] < c[best_node[cid]]) {
+            best_node[cid] = i;
+        }
+    }
+
+    vector<vector<int>> tree_adj(num_comp);
+    for (int i = 0; i < m; ++i) {
+        if (is_bridge[i]) {
+            int a = comp[edges[i].first];
+            int b = comp[edges[i].second];
+            if (a != b) {
+                tree_adj[a].push_back(b);
+                tree_adj[b].push_back(a);
+            }
+        }
+    }
+
+    vector<bool> vis(num_comp, false);
+    long long ans = 0;
+    vector<int> comp_reps;
+
+    for (int i = 0; i < num_comp; ++i) {
+        if (!vis[i]) {
+            vector<int> nodes;
+            queue<int> q;
+            q.push(i);
+            vis[i] = true;
+            int rep = best_node[i];
+            while (!q.empty()) {
+                int u = q.front();
+                q.pop();
+                nodes.push_back(u);
+                if (c[best_node[u]] < c[rep]) {
+                    rep = best_node[u];
+                }
+                for (size_t j = 0; j < tree_adj[u].size(); ++j) {
+                    int v = tree_adj[u][j];
+                    if (!vis[v]) {
+                        vis[v] = true;
+                        q.push(v);
+                    }
+                }
+            }
+
+            comp_reps.push_back(rep);
+
+            vector<int> leaves;
+            if ((int)nodes.size() > 1) {
+                for (size_t j = 0; j < nodes.size(); ++j) {
+                    int u = nodes[j];
+                    if ((int)tree_adj[u].size() == 1) {
+                        leaves.push_back(best_node[u]);
+                    }
+                }
+            }
+
+            int k = (int)leaves.size();
+            if (k >= 2) {
+                sort(leaves.begin(), leaves.end(), cmp_node_cost);
+                int need = (k + 1) / 2;
+                int step = max(1, k / 2);
+                for (int idx = 0; idx < need; ++idx) {
+                    int u = (idx == 0 || k % 2 == 0) ? leaves[idx] : leaves[0];
+                    int v = (idx == 0 || k % 2 == 0) ? leaves[(idx + step) % k] : leaves[k - 1];
+                    if (u != v) {
+                        ans += c[u] + c[v];
+                    }
+                }
+            }
+        }
+    }
+
+    int r = (int)comp_reps.size();
+    if (r > 1) {
+        sort(comp_reps.begin(), comp_reps.end(), cmp_node_cost);
+        for (int idx = 1; idx < r; ++idx) {
+            ans += c[comp_reps[0]] + c[comp_reps[idx]];
+        }
+    }
+
+    cout << ans << "\n";
+    return 0;
+}
